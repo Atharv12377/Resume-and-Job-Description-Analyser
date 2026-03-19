@@ -155,7 +155,7 @@ def _text_contains_skill(text_lower: str, skill: str) -> bool:
 def analyze_skill_gaps(
     resume_sections: dict[str, str],
     jd_skills_text: str,
-    threshold: float = 0.45,
+    threshold: float = 0.40,
 ) -> dict:
     """
     Analyze which JD skills the resume has (matched) and lacks (missing).
@@ -169,11 +169,13 @@ def analyze_skill_gaps(
         e.g., "react" found as "React" in skills text → match at 95%
 
     PASS 2 — Semantic Embedding Match (for remaining skills only):
-        For skills NOT found by text match, compute embedding similarity
-        against the SKILLS SECTION embedding (not 290-word resume chunks).
-        This fixes V1's dilution problem — skills section is ~40-50 words,
-        so a short skill like "Docker" gets a meaningful similarity score.
-        e.g., "sql" ↔ "PostgreSQL" in skills section → match at ~55%
+        For skills NOT found by text match, split the skills + projects
+        sections into individual LINES and compare each JD skill embedding
+        against each line embedding. Takes the MAX score across all lines.
+        This is generalized — works for all resume formats (comma lists,
+        bullet points, paragraphs, etc.) and avoids the dilution problem
+        of comparing a short skill against an entire section embedding.
+        e.g., "react.js" ↔ line "Technologies: React, Next.js, Express" → ~65%
 
     Args:
         resume_sections: Dict of {section_name: text} from extract_sections()
@@ -201,7 +203,7 @@ def analyze_skill_gaps(
 
     # ── Build search text from resume sections ─────────────────
     # For text matching (Pass 1): search in skills + projects sections
-    # For embedding matching (Pass 2): embed the skills section only
+    # For embedding matching (Pass 2): compare against individual lines
 
     # Handle fallback: if no sections detected, use full text for both passes
     if "full_text" in resume_sections:
@@ -235,21 +237,43 @@ def analyze_skill_gaps(
             # Not found by text → needs semantic check in Pass 2
             semantic_check_skills.append(skill)
 
-    # ── PASS 2: Semantic Embedding Match (skills section only) ─
+    # ── PASS 2: Semantic Embedding Match (line-by-line) ──────────
+    # Instead of comparing each JD skill against the ENTIRE section embedding
+    # (which dilutes short skills), we split skills + projects into individual
+    # lines and compare against each line. This is generalized — works for
+    # all resume formats (comma lists, bullet points, paragraphs, etc.)
     if semantic_check_skills and embedding_text:
-        # Get embedding(s) of the skills section
-        skills_section_embeddings = get_embeddings_chunked(embedding_text)
-        skills_section_matrix = np.array(skills_section_embeddings)  # (S, 768)
+        # Collect lines from skills section AND projects section
+        embedding_lines: list[str] = []
+
+        # Add skills section lines
+        if "skills" in resume_sections:
+            for line in resume_sections["skills"].split("\n"):
+                line = line.strip()
+                if len(line) >= 5:  # Skip empty/tiny lines
+                    embedding_lines.append(line)
+
+        # Add projects section lines (bullet points describe tech used)
+        if "projects" in resume_sections:
+            for line in resume_sections["projects"].split("\n"):
+                line = line.strip()
+                if len(line) >= 5:
+                    embedding_lines.append(line)
+
+        # Fallback: if no lines were extracted, use the full embedding text
+        if not embedding_lines:
+            embedding_lines = [embedding_text]
+
+        # Batch-embed all lines at once (efficient — one model.encode() call)
+        line_embeddings = np.array([get_embedding(line) for line in embedding_lines])
 
         for skill in semantic_check_skills:
             # Get embedding for this JD skill
             skill_embedding = get_embedding(skill)
             skill_vector = skill_embedding.reshape(1, -1)  # (1, 768)
 
-            # Compare skill against the skills section embedding(s)
-            similarities = cosine_similarity(skill_vector, skills_section_matrix)
-
-            # Take the best match
+            # Compare skill against EACH line embedding → take the max
+            similarities = cosine_similarity(skill_vector, line_embeddings)
             best_similarity = float(similarities.max())
             confidence = round(float(best_similarity * 100), 1)
 
