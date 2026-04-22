@@ -325,6 +325,60 @@ No matter how the resume formats its skills, splitting by newlines gives shorter
 | `skill_coverage_percent` | `(matched / total) × 100` |
 | `resume_sections_detected` | Which sections were found in the resume PDF |
 
+### Understanding the Two Scoring Systems
+
+A common confusion: **100% skill coverage does NOT mean 100% skills section score**. These are two **independent** scoring systems:
+
+| Score | Comes From | What It Measures |
+|---|---|---|
+| `skill_coverage_percent` | `skill_gap.py` | "Were these specific skills **found** on the resume?" (yes/no per skill) |
+| `section_scores.skills` | `embeddings.py` | "How **semantically similar** is the JD skills TEXT to the resume skills TEXT?" (embedding cosine similarity) |
+
+#### Why they differ — Example
+
+**JD skills input:** `"HTML, CSS, JavaScript"`
+**Resume skills section:** `"Languages: JavaScript, Java | Tools: Git, GitHub, Postman | Technologies: React, Next.js, Node.js, Express, Socket.IO, REST APIs, JWT, OAuth 2.0, MongoDB, PostgreSQL, Tailwind CSS | Concepts: REST Architecture, Authentication, Database Design"`
+
+**Skill coverage:** HTML ✅, CSS ✅, JavaScript ✅ → **100%** (all 3 found by text match)
+
+**Section score:** The embedding of `"HTML, CSS, JavaScript"` (3 basic web skills) is compared against the embedding of the entire skills section (20+ technologies). These vectors are semantically different — the resume's vector represents a much broader tech stack. Cosine similarity = **~48%**.
+
+Think of it like this: the JD is a **3-word paragraph** and the resume skill section is a **50-word paragraph**. Even if those 3 words exist in the longer text, the overall semantic "meaning" of both paragraphs is quite different.
+
+#### How each section score is calculated
+
+```
+JD skills text: "HTML, CSS, JavaScript"
+                    ↓
+              Embed with SBERT → Vector A (768 dims)
+
+Resume skills section: "Languages: JavaScript, Java..."
+                    ↓
+              Embed with SBERT → Vector B (768 dims)
+
+section_scores.skills = cosine_similarity(A, B) × 100 = 48%
+```
+
+Each section follows the same process:
+
+| Section Score | What's Compared |
+|---|---|
+| `skills` | JD skills text **vs** resume skills + projects section (best of both) |
+| `experience` | JD experience text **vs** resume experience + projects (best of both) |
+| `education` | JD education text **vs** resume education + certifications (best of both) |
+| `responsibilities` | JD responsibilities text **vs** resume experience + projects + skills (best of three) |
+
+#### How overall score is calculated
+
+```
+overall = (0.45 × skills) + (0.30 × experience) + (0.20 × responsibilities) + (0.05 × education)
+
+Example:
+overall = (0.45 × 48) + (0.30 × 0) + (0.20 × 36) + (0.05 × 42)
+        = 21.6 + 0 + 7.2 + 2.1
+        = 30.9%
+```
+
 ---
 
 ## Real-World Example: Abhijeet Mate Resume vs AI + Full Stack JD

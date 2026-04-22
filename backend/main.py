@@ -2,14 +2,15 @@
 main.py — FastAPI application for Resume & JD Analyzer V2
 
 Endpoints:
-  GET  /health  → Server status check
-  POST /analyze → Upload resume PDF + structured JD fields, get section-wise scores + skill gap
+  GET  /health         → Server status check
+  POST /analyze        → Single resume analysis (V2 section-wise)
+  POST /analyze-batch  → Multiple resumes (up to 5), ranked by score
 
 V2 pipeline:
   extraction.py (sections) → embeddings.py (section matching) → skill_gap.py (two-pass) → JSON
 """
 
-from typing import Optional
+from typing import Optional, List
 from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -130,4 +131,140 @@ async def analyze(
         "missing_skills": skill_results["missing_skills"],
         "skill_coverage_percent": skill_results["skill_coverage_percent"],
         "resume_sections_detected": resume_sections_detected,
+    }
+
+
+# ─── Helper: shared JD validation ──────────────────────────────
+
+def _build_jd_sections(
+    jd_skills: Optional[str],
+    jd_experience: Optional[str],
+    jd_education: Optional[str],
+    jd_responsibilities: Optional[str],
+) -> dict[str, str]:
+    """Build a JD sections dict from the form fields, raising 422 if all empty."""
+    jd_sections = {}
+    if jd_skills and jd_skills.strip():
+        jd_sections["skills"] = jd_skills.strip()
+    if jd_experience and jd_experience.strip():
+        jd_sections["experience"] = jd_experience.strip()
+    if jd_education and jd_education.strip():
+        jd_sections["education"] = jd_education.strip()
+    if jd_responsibilities and jd_responsibilities.strip():
+        jd_sections["responsibilities"] = jd_responsibilities.strip()
+
+    if not jd_sections:
+        raise HTTPException(
+            status_code=422,
+            detail="At least one JD field (skills, experience, education, or responsibilities) must be provided.",
+        )
+    return jd_sections
+
+
+def _analyze_single_resume(
+    pdf_bytes: bytes,
+    filename: str,
+    jd_sections: dict[str, str],
+) -> dict:
+    """
+    Run the full V2 pipeline on a single resume and return its result dict.
+
+    If the resume fails to process (bad PDF, no text, etc.), returns an
+    error entry instead of raising — so one bad resume doesn't kill the batch.
+    """
+    known_sections = {"skills", "experience", "projects", "education",
+                      "certifications", "publications", "achievements", "summary"}
+
+    try:
+        # Step 1: Extract sections
+        resume_sections = extract_sections(pdf_bytes)
+
+        # Step 2: Section-wise similarity
+        section_results = compute_section_similarity(resume_sections, jd_sections)
+
+        # Step 3: Skill gap analysis
+        skill_results = {"matched_skills": [], "missing_skills": [], "skill_coverage_percent": 0.0}
+        if "skills" in jd_sections:
+            skill_results = analyze_skill_gaps(resume_sections, jd_sections["skills"])
+
+        # Step 4: Detect resume sections
+        resume_sections_detected = [s for s in resume_sections.keys() if s in known_sections]
+
+        return {
+            "filename": filename,
+            "overall_score": section_results["overall_score"],
+            "section_scores": section_results["section_scores"],
+            "matched_skills": skill_results["matched_skills"],
+            "missing_skills": skill_results["missing_skills"],
+            "skill_coverage_percent": skill_results["skill_coverage_percent"],
+            "resume_sections_detected": resume_sections_detected,
+        }
+    except Exception as e:
+        # Return error entry instead of crashing the batch
+        return {
+            "filename": filename,
+            "overall_score": None,
+            "error": str(e),
+        }
+
+
+# ─── Batch Endpoint ────────────────────────────────────────────
+
+@app.post("/analyze-batch")
+async def analyze_batch(
+    resumes: List[UploadFile] = File(..., description="Up to 5 resume PDF files"),
+    jd_skills: Optional[str] = Form(None, description="Required skills (comma-separated)"),
+    jd_experience: Optional[str] = Form(None, description="Experience requirements"),
+    jd_education: Optional[str] = Form(None, description="Education requirements"),
+    jd_responsibilities: Optional[str] = Form(None, description="Job responsibilities"),
+):
+    """
+    Analyze multiple resumes (up to 5) against the same structured JD.
+
+    Runs the full V2 pipeline on each resume independently, then sorts
+    results by overall_score (highest first) and assigns rank numbers.
+
+    Accepts:
+      - resumes: 1-5 PDF files (multipart/form-data)
+      - jd_skills, jd_experience, jd_education, jd_responsibilities: same as /analyze
+
+    Returns:
+      - rankings: List of results sorted by overall_score (highest first)
+      - total_resumes: Number of resumes processed
+    """
+    # ── Validate inputs ─────────────────────────────────────────
+    if not resumes:
+        raise HTTPException(status_code=422, detail="At least one resume PDF is required.")
+
+    if len(resumes) > 5:
+        raise HTTPException(status_code=422, detail="Maximum 5 resumes allowed per batch.")
+
+    # Validate all files are PDFs
+    for resume_file in resumes:
+        if not resume_file.filename.lower().endswith(".pdf"):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Only PDF files are accepted. '{resume_file.filename}' is not a PDF.",
+            )
+
+    # Build JD sections (shared across all resumes)
+    jd_sections = _build_jd_sections(jd_skills, jd_experience, jd_education, jd_responsibilities)
+
+    # ── Process each resume ─────────────────────────────────────
+    results = []
+    for resume_file in resumes:
+        pdf_bytes = await resume_file.read()
+        result = _analyze_single_resume(pdf_bytes, resume_file.filename, jd_sections)
+        results.append(result)
+
+    # ── Sort by overall_score (highest first) and assign ranks ──
+    # Resumes with errors (overall_score=None) go to the bottom
+    results.sort(key=lambda r: r["overall_score"] if r["overall_score"] is not None else -1, reverse=True)
+
+    for i, result in enumerate(results):
+        result["rank"] = i + 1
+
+    return {
+        "rankings": results,
+        "total_resumes": len(results),
     }
