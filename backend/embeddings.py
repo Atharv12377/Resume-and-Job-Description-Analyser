@@ -159,13 +159,53 @@ SECTION_MATCHING_RULES = {
 }
 
 # Default weights for each JD section in the overall score.
-# Skills and experience matter most; education matters least.
+# Tuned for freshers: skills matter most, experience is low since freshers
+# won't have much, education matters more for freshers than seniors.
 SECTION_WEIGHTS = {
-    "skills": 0.45,
-    "experience": 0.30,
-    "responsibilities": 0.20,
-    "education": 0.05,
+    "skills": 0.50,           # most important — right tech stack?
+    "experience": 0.10,       # freshers won't have much, don't penalize
+    "responsibilities": 0.25, # projects show what they can do
+    "education": 0.15,        # matters more for freshers
 }
+
+# ─── Score Calibration ─────────────────────────────────────────
+# SBERT cosine similarity has a natural range of roughly 15-70%.
+# Even near-identical texts rarely score above 70%, and completely
+# unrelated texts still score ~15-20% (due to how embeddings work).
+# This makes raw scores misleading — a 55% looks mediocre to a
+# human but is actually a strong match in SBERT terms.
+#
+# Calibration maps the raw SBERT range to a 0-100% human-friendly scale:
+#   RAW_FLOOR (15%) → 0%   (below this = no meaningful similarity)
+#   RAW_CEILING (70%) → 100%  (realistic max for strong matches)
+#
+# Formula: calibrated = clamp((raw - FLOOR) / (CEILING - FLOOR) × 100, 0, 100)
+# Example: raw 55% → (55-15)/(70-15) × 100 = 72.7%
+
+RAW_FLOOR = 10.0     # Below this, similarity is noise
+RAW_CEILING = 75.0   # Realistic max for good matches
+
+
+def _calibrate_score(raw_score: float) -> float:
+    """
+    Map a raw SBERT cosine similarity percentage to a human-friendly scale.
+
+    Raw SBERT range is roughly 15-70% for meaningful comparisons.
+    This maps that range to 0-100% so scores feel intuitive:
+      - 15% raw → 0% calibrated  (no real similarity)
+      - 42% raw → 49% calibrated (moderate match)
+      - 55% raw → 73% calibrated (good match)
+      - 70% raw → 100% calibrated (excellent match)
+
+    Args:
+        raw_score: Raw cosine similarity as percentage (0-100)
+
+    Returns:
+        Calibrated score as percentage (0-100), rounded to 2 decimal places
+    """
+    calibrated = (raw_score - RAW_FLOOR) / (RAW_CEILING - RAW_FLOOR) * 100
+    calibrated = max(0.0, min(100.0, calibrated))  # clamp to 0-100
+    return round(calibrated, 2)
 
 
 def _compute_pair_similarity(text_a: str, text_b: str) -> float:
@@ -193,8 +233,11 @@ def _compute_pair_similarity(text_a: str, text_b: str) -> float:
     # For each chunk in text_a, take its best match from text_b
     best_per_a = sim_matrix.max(axis=1)  # (A,)
 
-    score = float(best_per_a.mean()) * 100
-    return round(float(max(0.0, min(100.0, score))), 2)
+    raw_score = float(best_per_a.mean()) * 100
+    raw_score = round(float(max(0.0, min(100.0, raw_score))), 2)
+
+    # Calibrate: map SBERT's natural range (15-70%) to human-friendly (0-100%)
+    return _calibrate_score(raw_score)
 
 
 def compute_section_similarity(

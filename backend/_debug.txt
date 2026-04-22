@@ -1,0 +1,34 @@
+=== skills ===
+Languages: JavaScript, Java
+Developer Tools: Git, GitHub, Postman, VS Code
+Technologies & Frameworks: React, Next.js, Node.js, Express, Socket.IO, REST APIs, JWT, OAuth 2.0, MongoDB,
+PostgreSQL, Tailwind CSS, Arcjet
+Concepts: REST Architecture, Authentication & Authorization, Database Design, API Integration
+
+=== projects ===
+Real-Time Chat Application | React, Node.js, Express, MongoDB, Socket.IO, Arcjet
+- Developed a full-stack real-time messaging platform using Socket.IO for bi-directional communication
+- Designed REST APIs for conversations and message handling with JWT-based authorization
+- Implemented Arcjet for rate limiting and bot protection to secure backend APIs
+- Designed MongoDB schemas for users, conversations, and messages
+Habit Tracker (Full-Stack Web App) | React, Node.js, Express, MongoDB
+- Built a full-stack habit tracking web application using RESTful backend services
+- Implemented CRUD operations for managing habits with persistent MongoDB storage
+- Designed frontend-backend data flow for user-specific habit tracking
+- Planned future enhancements including reminders, analytics, and real-time updates
+Document Converter (Word PDF) | Node.js, Express, LibreOffice
+- Developed a backend service to convert Word documents to PDF using LibreOffice
+- Implemented OAuth-based authentication flow without relying on third-party libraries
+- Handled token generation, validation, and protected routes for secure access
+- Analyzed PDF Word conversion and documented paid API limitations
+
+=== education ===
+Shri Ramdeobaba College of Engineering and Management (RCOEM), Nagpur, India
+B.Tech in Electronics and Computer Science CGPA: 9.1
+2023 - 2027
+
+=== certifications ===
+Namaste React - Akshay Saini
+Completed in-depth React course covering React internals, hooks, state management, and performance
+optimization
+
