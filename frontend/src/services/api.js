@@ -1,0 +1,31 @@
+import axios from 'axios';
+
+const api = axios.create({
+  baseURL: 'http://localhost:8000',
+});
+
+export const analyzeBatch = async (files, jdData) => {
+  const formData = new FormData();
+  
+  files.forEach((file) => {
+    formData.append('resumes', file);
+  });
+  
+  if (jdData.skills) formData.append('jd_skills', jdData.skills);
+  if (jdData.experience) formData.append('jd_experience', jdData.experience);
+  if (jdData.education) formData.append('jd_education', jdData.education);
+  if (jdData.responsibilities) formData.append('jd_responsibilities', jdData.responsibilities);
+
+  const response = await api.post('/analyze-batch', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  
+  return response.data;
+};
+
+export const checkHealth = async () => {
+  const response = await api.get('/health');
+  return response.data;
+};
