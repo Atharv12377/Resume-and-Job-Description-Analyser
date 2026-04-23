@@ -14,6 +14,13 @@ import io
 from collections import Counter
 import pdfplumber
 
+# ─── Pre-compiled regex patterns (Optimization #5) ──────────────
+# Compiled once at module load instead of on every clean_text() call.
+_RE_NON_ASCII = re.compile(r'[^\x20-\x7E\n]')
+_RE_MULTI_SPACE = re.compile(r'[ \t]+')
+_RE_MULTI_NEWLINE = re.compile(r'\n{3,}')
+_RE_LEADING_PUNCTUATION = re.compile(r'^[:\-|]+\s*')
+
 
 def clean_text(text: str) -> str:
     """
@@ -35,13 +42,13 @@ def clean_text(text: str) -> str:
     text = text.replace("\u201d", '"')   # right double quote
 
     # Remove any remaining non-ASCII / control characters (keep basic printable + newlines)
-    text = re.sub(r'[^\x20-\x7E\n]', ' ', text)
+    text = _RE_NON_ASCII.sub(' ', text)
 
     # Collapse multiple spaces into one
-    text = re.sub(r'[ \t]+', ' ', text)
+    text = _RE_MULTI_SPACE.sub(' ', text)
 
     # Collapse multiple newlines into max two (preserve paragraph breaks)
-    text = re.sub(r'\n{3,}', '\n\n', text)
+    text = _RE_MULTI_NEWLINE.sub('\n\n', text)
 
     # Strip each line individually
     lines = [line.strip() for line in text.split('\n')]
@@ -49,6 +56,38 @@ def clean_text(text: str) -> str:
 
     # Final strip
     return text.strip()
+
+
+def _parse_pdf(pdf_bytes: bytes) -> tuple[str, list[tuple]]:
+    """
+    Open the PDF ONCE and extract both full text and character metadata.
+    (Optimization #1: avoids opening the PDF twice.)
+
+    Args:
+        pdf_bytes: Raw bytes of the uploaded PDF file
+
+    Returns:
+        Tuple of (cleaned_full_text, all_chars) where all_chars is
+        a list of (page_index, char_dict) tuples for heading detection.
+    """
+    text_parts = []
+    all_chars: list[tuple] = []
+
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        for page_idx, page in enumerate(pdf.pages):
+            # Extract text for this page
+            page_text = page.extract_text()
+            if page_text:
+                text_parts.append(page_text)
+            # Collect character metadata for heading detection
+            if page.chars:
+                for char in page.chars:
+                    all_chars.append((page_idx, char))
+
+    # Join all pages and clean
+    full_text = clean_text("\n".join(text_parts))
+
+    return full_text, all_chars
 
 
 def extract_text_from_pdf(pdf_bytes: bytes) -> str:
@@ -64,19 +103,7 @@ def extract_text_from_pdf(pdf_bytes: bytes) -> str:
     Raises:
         ValueError: If the PDF has no extractable text (e.g., scanned image PDF)
     """
-    text_parts = []
-
-    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-        for page in pdf.pages:
-            page_text = page.extract_text()
-            if page_text:
-                text_parts.append(page_text)
-
-    # Join all pages with newline separator
-    full_text = "\n".join(text_parts)
-
-    # Clean the extracted text
-    full_text = clean_text(full_text)
+    full_text, _ = _parse_pdf(pdf_bytes)
 
     # Validate: if no text was extracted, the PDF might be a scanned image
     if not full_text or len(full_text.strip()) < 50:
@@ -203,27 +230,23 @@ def _build_line_text(chars: list) -> str:
     return re.sub(r'\s+', ' ', text).strip()
 
 
-def _extract_headings_from_pdf(pdf_bytes: bytes) -> list[dict]:
+def _extract_headings_from_chars(all_chars: list[tuple]) -> list[dict]:
     """
     Use pdfplumber font metadata to find heading lines in the PDF.
+    (Optimization #1: accepts pre-extracted chars instead of re-opening PDF.)
 
     Logic:
-    1. Collect all characters with their font size and font name across all pages.
+    1. Use the pre-extracted characters with their font size and font name.
     2. Find the most common font size (= body text size).
     3. Lines whose characters are larger than body size OR have a bold font → headings.
+
+    Args:
+        all_chars: List of (page_index, char_dict) tuples from _parse_pdf()
 
     Returns:
         List of dicts: [{"text": "Technical Skills", "page": 0, "top": 120.5}, ...]
         Sorted by page number then vertical position (top).
     """
-    all_chars: list[tuple] = []  # (page_index, char_dict)
-
-    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-        for page_idx, page in enumerate(pdf.pages):
-            if page.chars:
-                for char in page.chars:
-                    all_chars.append((page_idx, char))
-
     if not all_chars:
         return []
 
@@ -281,9 +304,10 @@ def _extract_headings_from_pdf(pdf_bytes: bytes) -> list[dict]:
 def extract_sections(pdf_bytes: bytes) -> dict[str, str]:
     """
     Extract labeled sections from a resume PDF using font metadata + dictionary matching.
+    (Optimization #1: opens PDF only ONCE via _parse_pdf.)
 
     Process:
-    1. Extract the full text from the PDF (using existing extract_text_from_pdf).
+    1. Open PDF once — extract both full text AND character metadata.
     2. Detect headings using font metadata (larger/bolder than body text).
     3. Classify each heading to a canonical section name (skills, experience, etc.).
     4. Split the full text between headings to get section content.
@@ -300,11 +324,18 @@ def extract_sections(pdf_bytes: bytes) -> dict[str, str]:
         Dictionary of {section_name: section_text}, e.g.:
         {"skills": "JavaScript, React...", "experience": "SWE at XYZ..."}
     """
-    # Get full cleaned text (reuse existing function)
-    full_text = extract_text_from_pdf(pdf_bytes)
+    # Open PDF ONCE — get both text and char metadata (Optimization #1)
+    full_text, all_chars = _parse_pdf(pdf_bytes)
 
-    # Detect headings from font metadata
-    headings = _extract_headings_from_pdf(pdf_bytes)
+    # Validate text
+    if not full_text or len(full_text.strip()) < 50:
+        raise ValueError(
+            "Could not extract meaningful text from this PDF. "
+            "It may be a scanned image — please upload a text-based PDF."
+        )
+
+    # Detect headings from pre-extracted character metadata
+    headings = _extract_headings_from_chars(all_chars)
 
     # ── Edge case: No headings found → fallback to full text ───
     if not headings:
@@ -373,7 +404,7 @@ def extract_sections(pdf_bytes: bytes) -> dict[str, str]:
         section_content = full_text[content_start:content_end].strip()
 
         # Clean up: remove leading colons, dashes, pipes that sometimes follow headings
-        section_content = re.sub(r'^[:\-|]+\s*', '', section_content)
+        section_content = _RE_LEADING_PUNCTUATION.sub('', section_content)
 
         if section_content:  # Only add non-empty sections
             # If the same section appears twice (e.g., two "experience" headings),

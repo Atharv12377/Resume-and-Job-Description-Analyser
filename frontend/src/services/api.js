@@ -22,6 +22,9 @@ export const analyzeBatch = async (files, jdData) => {
     },
   });
   
+  console.log('=== BACKEND RESPONSE ===');
+  console.log(JSON.stringify(response.data, null, 2));
+  
   return response.data;
 };
 

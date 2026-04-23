@@ -17,7 +17,7 @@ import re
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 
-from embeddings import get_embedding, get_embeddings_chunked
+from embeddings import get_embedding, get_embeddings_chunked, model
 
 
 def _clean_skill(skill: str) -> str:
@@ -264,17 +264,17 @@ def analyze_skill_gaps(
         if not embedding_lines:
             embedding_lines = [embedding_text]
 
-        # Batch-embed all lines at once (efficient — one model.encode() call)
-        line_embeddings = np.array([get_embedding(line) for line in embedding_lines])
+        # Batch-embed all lines at once (Optimization #2: single model.encode() call)
+        line_embeddings = model.encode(embedding_lines, convert_to_numpy=True)
 
-        for skill in semantic_check_skills:
-            # Get embedding for this JD skill
-            skill_embedding = get_embedding(skill)
-            skill_vector = skill_embedding.reshape(1, -1)  # (1, 768)
+        # Batch-embed all unmatched skills at once (Optimization #2)
+        skill_embeddings = model.encode(semantic_check_skills, convert_to_numpy=True)
 
-            # Compare skill against EACH line embedding → take the max
-            similarities = cosine_similarity(skill_vector, line_embeddings)
-            best_similarity = float(similarities.max())
+        # Compute full similarity matrix: (num_skills, num_lines)
+        sim_matrix = cosine_similarity(skill_embeddings, line_embeddings)
+
+        for idx, skill in enumerate(semantic_check_skills):
+            best_similarity = float(sim_matrix[idx].max())
             confidence = round(float(best_similarity * 100), 1)
 
             skill_entry = {"skill": skill, "confidence": confidence}
@@ -291,6 +291,33 @@ def analyze_skill_gaps(
     # Sort: matched by confidence (high→low), missing by confidence (high→low)
     matched_skills.sort(key=lambda x: x["confidence"], reverse=True)
     missing_skills.sort(key=lambda x: x["confidence"], reverse=True)
+
+    # ── PASS 3: Cross-Match (missing vs matched skill inference) ──
+    # Goes beyond keyword matching: if a missing skill is semantically
+    # related to a matched skill, tag it with "related_match".
+    # Example: express.js is missing but node.js is matched → related_match: "node.js"
+    # This doesn't auto-promote — it adds context for the recruiter.
+    CROSS_MATCH_THRESHOLD = 0.60  # Only tag if similarity > 60%
+
+    if matched_skills and missing_skills:
+        # Batch-embed all skill names at once (Optimization #2)
+        matched_names = [s["skill"] for s in matched_skills]
+        matched_embeddings = model.encode(matched_names, convert_to_numpy=True)
+
+        missing_names = [s["skill"] for s in missing_skills]
+        missing_embeddings = model.encode(missing_names, convert_to_numpy=True)
+
+        # Compute similarity matrix: (num_missing, num_matched)
+        cross_sim = cosine_similarity(missing_embeddings, matched_embeddings)
+
+        for i, skill_entry in enumerate(missing_skills):
+            best_idx = int(cross_sim[i].argmax())
+            best_sim = float(cross_sim[i, best_idx])
+
+            if best_sim >= CROSS_MATCH_THRESHOLD:
+                skill_entry["related_match"] = matched_names[best_idx]
+            else:
+                skill_entry["related_match"] = None
 
     total = len(jd_skills)
     coverage = round(float((len(matched_skills) / total) * 100), 1) if total > 0 else 0.0

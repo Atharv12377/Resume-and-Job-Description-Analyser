@@ -113,11 +113,20 @@ export default function ResultsStep({ results, onStartOver }) {
                             <XCircle size={14} /> Missing Skills ({candidate.missing_skills?.length || 0})
                           </p>
                           <div className="flex flex-wrap gap-2">
-                            {candidate.missing_skills?.length > 0 ? candidate.missing_skills.map((skillItem, i) => (
-                              <span key={i} className="px-2.5 py-1 bg-red-50 border border-red-100 text-red-600 rounded-md text-xs font-medium">
-                                {typeof skillItem === 'object' ? skillItem.skill : skillItem}
-                              </span>
-                            )) : <span className="text-sm text-slate-400">No missing skills!</span>}
+                            {candidate.missing_skills?.length > 0 ? candidate.missing_skills.map((skillItem, i) => {
+                              const skill = typeof skillItem === 'object' ? skillItem.skill : skillItem;
+                              const relatedMatch = typeof skillItem === 'object' ? skillItem.related_match : null;
+                              
+                              return relatedMatch ? (
+                                <span key={i} className="px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-700 rounded-md text-xs font-medium" title={`Candidate likely knows this — related to ${relatedMatch}`}>
+                                  {skill} <span className="text-amber-400">↔ {relatedMatch}</span>
+                                </span>
+                              ) : (
+                                <span key={i} className="px-2.5 py-1 bg-red-50 border border-red-100 text-red-600 rounded-md text-xs font-medium">
+                                  {skill}
+                                </span>
+                              );
+                            }) : <span className="text-sm text-slate-400">No missing skills!</span>}
                           </div>
                         </div>
                       </div>

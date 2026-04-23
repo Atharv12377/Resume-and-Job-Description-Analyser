@@ -151,10 +151,12 @@ def compute_similarity(resume_text: str, jd_text: str) -> float:
 
 # Which resume sections to compare each JD section against.
 # From the V2 plan matching rules table.
+# Certifications validate skills and are educational.
+# Publications and achievements demonstrate experience.
 SECTION_MATCHING_RULES = {
-    "skills":            ["skills", "projects"],
-    "experience":        ["experience"],
-    "education":         ["education"],
+    "skills":            ["skills", "projects", "certifications"],
+    "experience":        ["experience", "publications", "achievements"],
+    "education":         ["education", "certifications"],
     "responsibilities":  ["experience", "projects"],
 }
 
@@ -240,6 +242,37 @@ def _compute_pair_similarity(text_a: str, text_b: str) -> float:
     return _calibrate_score(raw_score)
 
 
+def _compute_pair_similarity_cached(
+    text_a: str, text_b: str, cache_fn: callable
+) -> float:
+    """
+    Same as _compute_pair_similarity but uses a cache function for embeddings.
+    (Optimization #3: avoids re-embedding the same text across multiple comparisons.)
+
+    Args:
+        text_a: First text (e.g., JD section)
+        text_b: Second text (e.g., resume section)
+        cache_fn: Function that takes text and returns cached embeddings
+
+    Returns:
+        Similarity score as a percentage (0.0 to 100.0), calibrated
+    """
+    embeddings_a = cache_fn(text_a)
+    embeddings_b = cache_fn(text_b)
+
+    matrix_a = np.array(embeddings_a)
+    matrix_b = np.array(embeddings_b)
+
+    sim_matrix = cosine_similarity(matrix_a, matrix_b)
+
+    best_per_a = sim_matrix.max(axis=1)
+
+    raw_score = float(best_per_a.mean()) * 100
+    raw_score = round(float(max(0.0, min(100.0, raw_score))), 2)
+
+    return _calibrate_score(raw_score)
+
+
 def compute_section_similarity(
     resume_sections: dict[str, str],
     jd_sections: dict[str, str],
@@ -269,6 +302,18 @@ def compute_section_similarity(
     """
     section_scores: dict[str, float] = {}
 
+    # ── Optimization #3: Embedding cache ────────────────────────
+    # Cache chunked embeddings by text, so the same resume section
+    # isn't re-embedded when it appears in multiple matching rules.
+    # e.g., "projects" is used for skills, experience, AND responsibilities.
+    _embedding_cache: dict[str, list[np.ndarray]] = {}
+
+    def _get_cached_embeddings(text: str) -> list[np.ndarray]:
+        """Get chunked embeddings from cache or compute + cache them."""
+        if text not in _embedding_cache:
+            _embedding_cache[text] = get_embeddings_chunked(text)
+        return _embedding_cache[text]
+
     # Handle fallback case: if resume has no detected sections (full_text key),
     # compare each JD section against the entire resume text
     is_fallback = "full_text" in resume_sections and len(resume_sections) == 1
@@ -294,7 +339,9 @@ def compute_section_similarity(
 
         if matched_resume_texts:
             combined_resume_text = "\n".join(matched_resume_texts)
-            section_scores[jd_section_name] = _compute_pair_similarity(jd_text, combined_resume_text)
+            section_scores[jd_section_name] = _compute_pair_similarity_cached(
+                jd_text, combined_resume_text, _get_cached_embeddings
+            )
         else:
             # Resume doesn't have the required section(s) — score is 0
             section_scores[jd_section_name] = 0.0
