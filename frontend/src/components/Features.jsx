@@ -1,43 +1,57 @@
-import { Brain, Target, Users, BarChart3 } from 'lucide-react';
+import { Brain, Target, Users, BarChart3, CheckCircle2 } from 'lucide-react';
 
 export default function Features() {
   const features = [
     {
-      icon: <Brain className="w-6 h-6 text-indigo-600" />,
+      icon: <Brain className="w-6 h-6 text-indigo-600 group-hover:text-purple-600 transition-colors" />,
       title: "Smart Matching",
-      description: "Utilizes SBERT-based semantic similarity to understand context beyond simple keyword matching.",
-      color: "bg-indigo-100"
+      points: [
+        "Understands meaning, not just keywords",
+        "Finds hidden skill matches",
+        "More accurate candidate ranking"
+      ]
     },
     {
-      icon: <Target className="w-6 h-6 text-indigo-600" />,
+      icon: <Target className="w-6 h-6 text-indigo-600 group-hover:text-purple-600 transition-colors" />,
       title: "Skill Gap Detection",
-      description: "Automatically identifies missing, matching, and related skills to highlight exactly what a candidate brings.",
-      color: "bg-indigo-100"
+      points: [
+        "Identifies missing skills instantly",
+        "Highlights strengths vs weaknesses",
+        "Suggests improvement areas"
+      ]
     },
     {
-      icon: <Users className="w-6 h-6 text-indigo-600" />,
+      icon: <Users className="w-6 h-6 text-indigo-600 group-hover:text-purple-600 transition-colors" />,
       title: "Batch Ranking",
-      description: "Upload and compare up to 5 resumes simultaneously against a single job description to find the top fit instantly.",
-      color: "bg-indigo-100"
+      points: [
+        "Compare multiple resumes at once",
+        "Automatically rank candidates",
+        "Save hours of manual screening"
+      ]
     },
     {
-      icon: <BarChart3 className="w-6 h-6 text-indigo-600" />,
+      icon: <BarChart3 className="w-6 h-6 text-indigo-600 group-hover:text-purple-600 transition-colors" />,
       title: "Section-wise Analysis",
-      description: "Get granular insights with separate scores for Skills, Experience, Education, and Responsibilities.",
-      color: "bg-indigo-100"
+      points: [
+        "Score skills, experience, education separately",
+        "Clear breakdown of candidate profile",
+        "Easy-to-understand insights"
+      ]
     }
   ];
 
   return (
-    <section id="features" className="py-24 bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-16">
-          <h2 className="text-indigo-600 font-semibold tracking-wide uppercase text-sm mb-3">Capabilities</h2>
-          <h3 className="text-3xl md:text-4xl font-bold text-slate-900 mb-6">
+    <section id="features" className="py-24 bg-slate-50 relative overflow-hidden">
+      {/* Background decoration */}
+      <div className="absolute top-0 inset-x-0 h-40 bg-gradient-to-b from-white to-transparent pointer-events-none"></div>
+      
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+        <div className="text-center max-w-3xl mx-auto mb-20">
+          <h2 className="text-4xl md:text-5xl font-extrabold text-slate-900 mb-6 tracking-tight">
             Everything you need to screen faster
-          </h3>
-          <p className="text-lg text-slate-600">
-            Stop reading every line of every resume. ResuMatch parses, understands, and ranks candidates using state-of-the-art NLP models.
+          </h2>
+          <p className="text-xl text-slate-600 font-light">
+            Automate your screening process to identify the best candidates instantly.
           </p>
         </div>
 
@@ -45,15 +59,27 @@ export default function Features() {
           {features.map((feature, index) => (
             <div 
               key={index} 
-              className="relative group p-8 bg-white border border-slate-200 rounded-2xl hover:shadow-xl hover:border-indigo-200 transition-all duration-300 hover:-translate-y-1"
+              className="group relative p-8 bg-white rounded-[16px] border border-slate-200 shadow-sm hover:shadow-2xl hover:shadow-indigo-500/10 hover:border-indigo-300 transition-all duration-300 hover:scale-[1.03] cursor-pointer overflow-hidden"
             >
-              <div className={`w-14 h-14 rounded-xl flex items-center justify-center mb-6 ${feature.color} group-hover:scale-110 transition-transform duration-300`}>
+              {/* Subtle top gradient glow on hover */}
+              <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 to-purple-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+              
+              <div className="w-14 h-14 rounded-xl flex items-center justify-center mb-6 bg-gradient-to-br from-indigo-50 to-purple-50 border border-indigo-100 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-300 shadow-inner">
                 {feature.icon}
               </div>
-              <h4 className="text-xl font-bold text-slate-900 mb-3">{feature.title}</h4>
-              <p className="text-slate-600 leading-relaxed">
-                {feature.description}
-              </p>
+              
+              <h4 className="text-xl font-bold text-slate-900 mb-5 group-hover:text-indigo-700 transition-colors">
+                {feature.title}
+              </h4>
+              
+              <ul className="space-y-3">
+                {feature.points.map((point, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5 text-sm text-slate-600">
+                    <CheckCircle2 className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">{point}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
         </div>
