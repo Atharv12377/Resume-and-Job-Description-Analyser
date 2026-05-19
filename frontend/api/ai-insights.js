@@ -68,7 +68,7 @@ ${jdStr}
 YOUR TASK
 ═══════════════════════════════════════
 
-Analyze the above data and respond with a JSON object containing exactly these 4 keys. Each key should have a list of 3-5 concise, specific bullet points (strings). Do NOT use generic advice — tailor every point to the actual skills, scores, and gaps shown above.
+Analyze the above data and respond with a JSON object containing exactly these 6 keys. Each key should have a list of 3-5 concise, specific bullet points (strings). Do NOT use generic advice — tailor every point to the actual skills, scores, and gaps shown above.
 
 {
   "resume_gaps": [
@@ -82,6 +82,12 @@ Analyze the above data and respond with a JSON object containing exactly these 4
   ],
   "ats_tips": [
     "Specific tips to improve this resume's score in traditional keyword-based ATS systems. Include formatting advice, keyword optimization, and common ATS pitfalls to avoid."
+  ],
+  "skill_gap_roadmap": [
+    "A step-by-step learning roadmap to close the skill gap. Each bullet should be a phase like: 'Week 1-2: Learn X using Y resource — this fills the gap for [specific missing skill]'. Order from highest priority to lowest. Be specific about resources, courses, or projects."
+  ],
+  "resume_roast": [
+    "A brutally honest, witty, and slightly sarcastic critique of this resume. Be savage but constructive — roast the weak points, missing skills, and bad scores with humor. Think of it like a comedy roast but for resumes. Each bullet should sting but also teach something."
   ]
 }
 
@@ -90,7 +96,9 @@ RULES:
 2. Each bullet point should be 1-2 sentences max.
 3. Reference specific skills, scores, and sections from the data above.
 4. If a category has fewer than 3 relevant points, still include at least 2.
-5. Be direct and practical — the candidate should be able to act on every point immediately.`;
+5. Be direct and practical — the candidate should be able to act on every point immediately.
+6. For skill_gap_roadmap, structure as a timeline (Week 1-2, Week 3-4, etc.).
+7. For resume_roast, be funny and savage but ultimately helpful.`;
 }
 
 export default async function handler(req, res) {
@@ -164,7 +172,7 @@ export default async function handler(req, res) {
     const insights = JSON.parse(cleaned);
 
     // Ensure all 4 keys exist
-    const expectedKeys = ['resume_gaps', 'learn_immediately', 'additional_improvements', 'ats_tips'];
+    const expectedKeys = ['resume_gaps', 'learn_immediately', 'additional_improvements', 'ats_tips', 'skill_gap_roadmap', 'resume_roast'];
     for (const key of expectedKeys) {
       if (!insights[key]) {
         insights[key] = ['No specific recommendations for this category.'];

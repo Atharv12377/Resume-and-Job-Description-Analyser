@@ -1,4 +1,4 @@
-import { Award, CheckCircle2, XCircle, RotateCcw, ChevronDown, ChevronUp, BarChart3, UserCheck, Sparkles, TrendingUp, AlertTriangle, Zap, BookOpen, Lightbulb, FileSearch, Loader2 } from 'lucide-react';
+import { Award, CheckCircle2, XCircle, RotateCcw, ChevronDown, ChevronUp, BarChart3, UserCheck, Sparkles, TrendingUp, AlertTriangle, Zap, BookOpen, Lightbulb, FileSearch, Loader2, Map, Flame } from 'lucide-react';
 import { useState } from 'react';
 import { getAIInsights } from '../services/api';
 
@@ -61,6 +61,8 @@ export default function ResultsStep({ results, jdData, onStartOver }) {
     { key: 'learn_immediately', label: 'Learn Immediately', icon: Zap, color: 'text-amber-500', bg: 'bg-amber-50', border: 'border-amber-100' },
     { key: 'additional_improvements', label: 'Additional Improvements', icon: Lightbulb, color: 'text-blue-500', bg: 'bg-blue-50', border: 'border-blue-100' },
     { key: 'ats_tips', label: 'ATS Optimization Tips', icon: BookOpen, color: 'text-green-500', bg: 'bg-green-50', border: 'border-green-100' },
+    { key: 'skill_gap_roadmap', label: 'Skill Gap Roadmap', icon: Map, color: 'text-purple-500', bg: 'bg-purple-50', border: 'border-purple-100' },
+    { key: 'resume_roast', label: 'Resume Roast 🔥', icon: Flame, color: 'text-orange-500', bg: 'bg-orange-50', border: 'border-orange-100' },
   ];
 
   return (
@@ -302,7 +304,7 @@ export default function ResultsStep({ results, jdData, onStartOver }) {
                             >
                               <Sparkles size={20} />
                               Generate AI Insights
-                              <span className="text-xs font-normal opacity-75 ml-1">Powered by Gemini</span>
+                              <span className="text-xs font-normal opacity-75 ml-1">Powered by Groq</span>
                             </button>
                           )}
 
@@ -345,7 +347,7 @@ export default function ResultsStep({ results, jdData, onStartOver }) {
                             <div className="space-y-4">
                               <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                                 <Sparkles size={16} className="text-violet-500" /> AI-Powered Insights
-                                <span className="text-xs font-normal text-slate-400 normal-case ml-2">by Gemini</span>
+                                <span className="text-xs font-normal text-slate-400 normal-case ml-2">by Groq</span>
                               </h4>
                               <div className="grid md:grid-cols-2 gap-4">
                                 {insightSections.map(({ key, label, icon: Icon, color, bg, border }) => (
