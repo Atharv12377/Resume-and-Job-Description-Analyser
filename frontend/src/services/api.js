@@ -34,6 +34,8 @@ export const checkHealth = async () => {
 };
 
 export const getAIInsights = async (analysisData) => {
-  const response = await api.post('/ai-insights', analysisData);
+  // Calls our Vercel serverless function, NOT the HF Space backend.
+  // This keeps the Gemini API key server-side and avoids HF shared IP rate limits.
+  const response = await axios.post('/api/ai-insights', analysisData);
   return response.data;
 };
