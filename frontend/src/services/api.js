@@ -32,3 +32,8 @@ export const checkHealth = async () => {
   const response = await api.get('/health');
   return response.data;
 };
+
+export const getAIInsights = async (analysisData) => {
+  const response = await api.post('/ai-insights', analysisData);
+  return response.data;
+};

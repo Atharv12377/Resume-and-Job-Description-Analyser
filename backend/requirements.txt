@@ -6,3 +6,5 @@ sentence-transformers
 scikit-learn
 pdfplumber
 numpy
+requests
+python-dotenv

@@ -100,7 +100,8 @@ export default function AnalyzerFlow() {
         )}
         {currentStep === 3 && (
           <ResultsStep 
-            results={results} 
+            results={results}
+            jdData={jdData}
             onStartOver={() => {
               setFiles([]);
               setResults(null);

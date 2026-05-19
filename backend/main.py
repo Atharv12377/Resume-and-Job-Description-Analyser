@@ -5,6 +5,7 @@ Endpoints:
   GET  /health         → Server status check
   POST /analyze        → Single resume analysis (V2 section-wise)
   POST /analyze-batch  → Multiple resumes (up to 5), ranked by score
+  POST /ai-insights    → Gemini-powered resume advice (on-demand)
 
 V2 pipeline:
   extraction.py (sections) → embeddings.py (section matching) → skill_gap.py (two-pass) → JSON
@@ -13,10 +14,12 @@ V2 pipeline:
 from typing import Optional, List
 from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 from extraction import extract_text_from_pdf, extract_sections
 from embeddings import compute_section_similarity
 from skill_gap import analyze_skill_gaps
+from gemini_insights import generate_insights
 
 # ─── App Setup ─────────────────────────────────────────────────
 app = FastAPI(
@@ -268,3 +271,49 @@ async def analyze_batch(
         "rankings": results,
         "total_resumes": len(results),
     }
+
+
+# ─── AI Insights Endpoint (On-Demand) ──────────────────────────
+
+class InsightsRequest(BaseModel):
+    """Request body for the /ai-insights endpoint."""
+    overall_score: float = 0.0
+    section_scores: dict = {}
+    matched_skills: list = []
+    missing_skills: list = []
+    skill_coverage_percent: float = 0.0
+    resume_sections_detected: list = []
+    jd_fields: dict = {}  # {skills, experience, education, responsibilities}
+
+
+@app.post("/ai-insights")
+async def ai_insights(request: InsightsRequest):
+    """
+    Generate AI-powered resume improvement advice using Google Gemini.
+
+    This endpoint is called ON-DEMAND — only when the user clicks the
+    "AI Insights" button. It does NOT run automatically during analysis
+    to conserve Gemini API quota.
+
+    Accepts:
+      JSON body with the analysis results from /analyze or /analyze-batch:
+      - overall_score, section_scores, matched_skills, missing_skills
+      - skill_coverage_percent, resume_sections_detected
+      - jd_fields: the original JD inputs {skills, experience, education, responsibilities}
+
+    Returns:
+      JSON with 4 insight categories:
+      - resume_gaps: What's missing in the resume
+      - learn_immediately: Skills to learn right now
+      - additional_improvements: Broader improvements and additions
+      - ats_tips: Tips for traditional ATS scoring
+    """
+    try:
+        insights = generate_insights(request.model_dump())
+        return insights
+    except ValueError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI insights error: {str(e)}")

@@ -1,8 +1,14 @@
-import { Award, CheckCircle2, XCircle, RotateCcw, ChevronDown, ChevronUp, BarChart3, UserCheck, Sparkles, TrendingUp, AlertTriangle } from 'lucide-react';
+import { Award, CheckCircle2, XCircle, RotateCcw, ChevronDown, ChevronUp, BarChart3, UserCheck, Sparkles, TrendingUp, AlertTriangle, Zap, BookOpen, Lightbulb, FileSearch, Loader2 } from 'lucide-react';
 import { useState } from 'react';
+import { getAIInsights } from '../services/api';
 
-export default function ResultsStep({ results, onStartOver }) {
+export default function ResultsStep({ results, jdData, onStartOver }) {
   const [expandedRow, setExpandedRow] = useState(0);
+
+  // AI Insights state — per candidate (keyed by index)
+  const [insightsData, setInsightsData] = useState({});   // { [idx]: {...} }
+  const [insightsLoading, setInsightsLoading] = useState({}); // { [idx]: true/false }
+  const [insightsError, setInsightsError] = useState({});     // { [idx]: "error msg" }
 
   if (!results || !results.rankings || results.rankings.length === 0) {
     return (
@@ -14,6 +20,48 @@ export default function ResultsStep({ results, onStartOver }) {
   }
 
   const topCandidate = results.rankings[0];
+
+  // ── AI Insights handler (on-demand, per candidate) ──────────
+  const handleGetInsights = async (candidate, idx) => {
+    // Don't re-fetch if already loaded
+    if (insightsData[idx]) return;
+
+    setInsightsLoading(prev => ({ ...prev, [idx]: true }));
+    setInsightsError(prev => ({ ...prev, [idx]: null }));
+
+    try {
+      const payload = {
+        overall_score: candidate.overall_score || 0,
+        section_scores: candidate.section_scores || {},
+        matched_skills: candidate.matched_skills || [],
+        missing_skills: candidate.missing_skills || [],
+        skill_coverage_percent: candidate.skill_coverage_percent || 0,
+        resume_sections_detected: candidate.resume_sections_detected || [],
+        jd_fields: {
+          skills: jdData?.skills || '',
+          experience: jdData?.experience || '',
+          education: jdData?.education || '',
+          responsibilities: jdData?.responsibilities || '',
+        },
+      };
+
+      const data = await getAIInsights(payload);
+      setInsightsData(prev => ({ ...prev, [idx]: data }));
+    } catch (err) {
+      const msg = err.response?.data?.detail || err.message || 'Failed to generate insights.';
+      setInsightsError(prev => ({ ...prev, [idx]: msg }));
+    } finally {
+      setInsightsLoading(prev => ({ ...prev, [idx]: false }));
+    }
+  };
+
+  // ── Insight section config ──────────────────────────────────
+  const insightSections = [
+    { key: 'resume_gaps', label: 'Resume Gaps', icon: FileSearch, color: 'text-red-500', bg: 'bg-red-50', border: 'border-red-100' },
+    { key: 'learn_immediately', label: 'Learn Immediately', icon: Zap, color: 'text-amber-500', bg: 'bg-amber-50', border: 'border-amber-100' },
+    { key: 'additional_improvements', label: 'Additional Improvements', icon: Lightbulb, color: 'text-blue-500', bg: 'bg-blue-50', border: 'border-blue-100' },
+    { key: 'ats_tips', label: 'ATS Optimization Tips', icon: BookOpen, color: 'text-green-500', bg: 'bg-green-50', border: 'border-green-100' },
+  ];
 
   return (
     <div className="animate-in fade-in duration-500">
@@ -74,6 +122,11 @@ export default function ResultsStep({ results, onStartOver }) {
             const strengths = candidate.matched_skills?.slice(0, 3).map(s => typeof s === 'object' ? s.skill : s) || [];
             const gaps = candidate.missing_skills?.slice(0, 2).map(s => typeof s === 'object' ? s.skill : s) || [];
 
+            // AI Insights state for this candidate
+            const candidateInsights = insightsData[idx];
+            const isLoadingInsights = insightsLoading[idx];
+            const insightError = insightsError[idx];
+
             return (
               <div
                 key={idx}
@@ -115,7 +168,7 @@ export default function ResultsStep({ results, onStartOver }) {
                 </div>
 
                 {/* Card Body (Expanded) */}
-                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-[2000px] opacity-100' : 'max-h-0 opacity-0'}`}>
+                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-[4000px] opacity-100' : 'max-h-0 opacity-0'}`}>
                   <div className="p-6 md:p-8 border-t border-slate-100">
                     {candidate.error ? (
                       <div className="p-4 bg-red-50 border border-red-100 text-red-700 rounded-xl flex items-center gap-3">
@@ -123,117 +176,198 @@ export default function ResultsStep({ results, onStartOver }) {
                         <span className="font-medium">Error processing resume: {candidate.error}</span>
                       </div>
                     ) : (
-                      <div className="grid lg:grid-cols-2 gap-10">
+                      <div className="space-y-8">
+                        <div className="grid lg:grid-cols-2 gap-10">
 
-                        {/* Left Column: Skills & Insights */}
-                        <div className="space-y-8">
-                          
-                          {/* AI Insights */}
-                          <div className="bg-indigo-50/50 rounded-2xl p-6 border border-indigo-100">
-                            <h4 className="text-sm font-bold text-indigo-900 uppercase tracking-wider mb-4 flex items-center gap-2">
-                              <Sparkles size={16} className="text-indigo-500" /> AI Insights
-                            </h4>
-                            <div className="space-y-3">
-                              {strengths.length > 0 && (
-                                <div className="flex items-start gap-2">
-                                  <TrendingUp size={16} className="text-green-500 mt-0.5 flex-shrink-0" />
-                                  <p className="text-sm text-slate-700"><strong>Strengths:</strong> Strong match for <span className="text-slate-900 font-medium">{strengths.join(', ')}</span>.</p>
+                          {/* Left Column: Skills & Insights */}
+                          <div className="space-y-8">
+                            
+                            {/* Quick Insights (existing) */}
+                            <div className="bg-indigo-50/50 rounded-2xl p-6 border border-indigo-100">
+                              <h4 className="text-sm font-bold text-indigo-900 uppercase tracking-wider mb-4 flex items-center gap-2">
+                                <Sparkles size={16} className="text-indigo-500" /> Quick Insights
+                              </h4>
+                              <div className="space-y-3">
+                                {strengths.length > 0 && (
+                                  <div className="flex items-start gap-2">
+                                    <TrendingUp size={16} className="text-green-500 mt-0.5 flex-shrink-0" />
+                                    <p className="text-sm text-slate-700"><strong>Strengths:</strong> Strong match for <span className="text-slate-900 font-medium">{strengths.join(', ')}</span>.</p>
+                                  </div>
+                                )}
+                                {gaps.length > 0 && (
+                                  <div className="flex items-start gap-2">
+                                    <AlertTriangle size={16} className="text-amber-500 mt-0.5 flex-shrink-0" />
+                                    <p className="text-sm text-slate-700"><strong>Gaps:</strong> Lacks explicit experience with <span className="text-slate-900 font-medium">{gaps.join(', ')}</span>.</p>
+                                  </div>
+                                )}
+                                {strengths.length === 0 && gaps.length === 0 && (
+                                  <p className="text-sm text-slate-500 italic">No specific insights generated.</p>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Skills Pills */}
+                            <div>
+                              <div className="mb-6">
+                                <p className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
+                                  <CheckCircle2 size={16} className="text-green-500" /> Matched Skills
+                                  <span className="bg-green-100 text-green-700 py-0.5 px-2 rounded-full text-xs">{candidate.matched_skills?.length || 0}</span>
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {candidate.matched_skills?.length > 0 ? candidate.matched_skills.map((skillItem, i) => (
+                                    <span key={i} className="px-3 py-1.5 bg-green-50 border border-green-200 text-green-800 rounded-lg text-sm font-medium shadow-sm">
+                                      {typeof skillItem === 'object' ? skillItem.skill : skillItem}
+                                    </span>
+                                  )) : <span className="text-sm text-slate-400 italic">No skills matched.</span>}
                                 </div>
-                              )}
-                              {gaps.length > 0 && (
-                                <div className="flex items-start gap-2">
-                                  <AlertTriangle size={16} className="text-amber-500 mt-0.5 flex-shrink-0" />
-                                  <p className="text-sm text-slate-700"><strong>Gaps:</strong> Lacks explicit experience with <span className="text-slate-900 font-medium">{gaps.join(', ')}</span>.</p>
+                              </div>
+
+                              <div>
+                                <p className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
+                                  <XCircle size={16} className="text-red-500" /> Missing & Related Skills
+                                  <span className="bg-red-100 text-red-700 py-0.5 px-2 rounded-full text-xs">{candidate.missing_skills?.length || 0}</span>
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {candidate.missing_skills?.length > 0 ? candidate.missing_skills.map((skillItem, i) => {
+                                    const skill = typeof skillItem === 'object' ? skillItem.skill : skillItem;
+                                    const relatedMatch = typeof skillItem === 'object' ? skillItem.related_match : null;
+                                    
+                                    return relatedMatch ? (
+                                      <span key={i} className="px-3 py-1.5 bg-amber-50 border border-amber-300 text-amber-900 rounded-lg text-sm font-medium shadow-sm" title={`Candidate likely knows this — related to ${relatedMatch}`}>
+                                        {skill} <span className="text-amber-500 ml-1">↔ {relatedMatch}</span>
+                                      </span>
+                                    ) : (
+                                      <span key={i} className="px-3 py-1.5 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm font-medium shadow-sm">
+                                        {skill}
+                                      </span>
+                                    );
+                                  }) : <span className="text-sm text-slate-400 italic">No missing skills!</span>}
                                 </div>
-                              )}
-                              {strengths.length === 0 && gaps.length === 0 && (
-                                <p className="text-sm text-slate-500 italic">No specific insights generated.</p>
-                              )}
+                              </div>
                             </div>
                           </div>
 
-                          {/* Skills Pills */}
-                          <div>
-                            <div className="mb-6">
-                              <p className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
-                                <CheckCircle2 size={16} className="text-green-500" /> Matched Skills
-                                <span className="bg-green-100 text-green-700 py-0.5 px-2 rounded-full text-xs">{candidate.matched_skills?.length || 0}</span>
+                          {/* Right Column: Sections & Breakdown */}
+                          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm h-fit">
+                            <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-6 flex items-center gap-2 border-b border-slate-100 pb-4">
+                              <BarChart3 size={16} className="text-indigo-500" /> Score Breakdown
+                            </h4>
+
+                            {candidate.section_scores && Object.keys(candidate.section_scores).length > 0 ? (
+                              <div className="space-y-5">
+                                {Object.entries(candidate.section_scores).map(([section, score]) => (
+                                  <div key={section} className="group">
+                                    <div className="flex justify-between text-sm mb-1.5">
+                                      <span className="capitalize font-semibold text-slate-700">{section}</span>
+                                      <span className="font-bold text-slate-900">{Number(score).toFixed(0)}%</span>
+                                    </div>
+                                    <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                                      <div
+                                        className={`h-full rounded-full transition-all duration-1000 ease-out ${score >= 80 ? 'bg-green-500' : score >= 50 ? 'bg-amber-500' : 'bg-red-500'}`}
+                                        style={{ width: isExpanded ? `${Math.max(Math.min(score, 100), 2)}%` : '0%' }}
+                                      ></div>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-sm text-slate-500 italic">No section scores available.</p>
+                            )}
+
+                            <div className="mt-8 pt-6 border-t border-slate-100">
+                              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-2">
+                                <UserCheck size={14} /> Detected Resume Sections
                               </p>
                               <div className="flex flex-wrap gap-2">
-                                {candidate.matched_skills?.length > 0 ? candidate.matched_skills.map((skillItem, i) => (
-                                  <span key={i} className="px-3 py-1.5 bg-green-50 border border-green-200 text-green-800 rounded-lg text-sm font-medium shadow-sm">
-                                    {typeof skillItem === 'object' ? skillItem.skill : skillItem}
+                                {candidate.resume_sections_detected?.map((sec, i) => (
+                                  <span key={i} className="px-2.5 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-md text-xs font-medium capitalize">
+                                    {sec}
                                   </span>
-                                )) : <span className="text-sm text-slate-400 italic">No skills matched.</span>}
+                                ))}
                               </div>
                             </div>
 
-                            <div>
-                              <p className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
-                                <XCircle size={16} className="text-red-500" /> Missing & Related Skills
-                                <span className="bg-red-100 text-red-700 py-0.5 px-2 rounded-full text-xs">{candidate.missing_skills?.length || 0}</span>
-                              </p>
-                              <div className="flex flex-wrap gap-2">
-                                {candidate.missing_skills?.length > 0 ? candidate.missing_skills.map((skillItem, i) => {
-                                  const skill = typeof skillItem === 'object' ? skillItem.skill : skillItem;
-                                  const relatedMatch = typeof skillItem === 'object' ? skillItem.related_match : null;
-                                  
-                                  return relatedMatch ? (
-                                    <span key={i} className="px-3 py-1.5 bg-amber-50 border border-amber-300 text-amber-900 rounded-lg text-sm font-medium shadow-sm" title={`Candidate likely knows this — related to ${relatedMatch}`}>
-                                      {skill} <span className="text-amber-500 ml-1">↔ {relatedMatch}</span>
-                                    </span>
-                                  ) : (
-                                    <span key={i} className="px-3 py-1.5 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm font-medium shadow-sm">
-                                      {skill}
-                                    </span>
-                                  );
-                                }) : <span className="text-sm text-slate-400 italic">No missing skills!</span>}
-                              </div>
-                            </div>
                           </div>
                         </div>
 
-                        {/* Right Column: Sections & Breakdown */}
-                        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm h-fit">
-                          <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-6 flex items-center gap-2 border-b border-slate-100 pb-4">
-                            <BarChart3 size={16} className="text-indigo-500" /> Score Breakdown
-                          </h4>
-
-                          {candidate.section_scores && Object.keys(candidate.section_scores).length > 0 ? (
-                            <div className="space-y-5">
-                              {Object.entries(candidate.section_scores).map(([section, score]) => (
-                                <div key={section} className="group">
-                                  <div className="flex justify-between text-sm mb-1.5">
-                                    <span className="capitalize font-semibold text-slate-700">{section}</span>
-                                    <span className="font-bold text-slate-900">{Number(score).toFixed(0)}%</span>
-                                  </div>
-                                  <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                                    <div
-                                      className={`h-full rounded-full transition-all duration-1000 ease-out ${score >= 80 ? 'bg-green-500' : score >= 50 ? 'bg-amber-500' : 'bg-red-500'}`}
-                                      style={{ width: isExpanded ? `${Math.max(Math.min(score, 100), 2)}%` : '0%' }}
-                                    ></div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="text-sm text-slate-500 italic">No section scores available.</p>
+                        {/* ── AI Insights Section (On-Demand) ──────────── */}
+                        <div className="border-t border-slate-100 pt-6">
+                          {!candidateInsights && !isLoadingInsights && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleGetInsights(candidate, idx);
+                              }}
+                              className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white rounded-2xl font-bold text-base transition-all duration-300 shadow-lg shadow-indigo-200/50 hover:shadow-xl hover:shadow-indigo-300/50 hover:-translate-y-0.5 active:translate-y-0"
+                            >
+                              <Sparkles size={20} />
+                              Generate AI Insights
+                              <span className="text-xs font-normal opacity-75 ml-1">Powered by Gemini</span>
+                            </button>
                           )}
 
-                          <div className="mt-8 pt-6 border-t border-slate-100">
-                            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-2">
-                              <UserCheck size={14} /> Detected Resume Sections
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                              {candidate.resume_sections_detected?.map((sec, i) => (
-                                <span key={i} className="px-2.5 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-md text-xs font-medium capitalize">
-                                  {sec}
-                                </span>
-                              ))}
+                          {isLoadingInsights && (
+                            <div className="flex flex-col items-center justify-center py-10 gap-4">
+                              <div className="relative">
+                                <div className="w-14 h-14 rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-indigo-200/50">
+                                  <Loader2 size={24} className="text-white animate-spin" />
+                                </div>
+                                <div className="absolute -inset-2 rounded-full bg-indigo-400/20 animate-ping"></div>
+                              </div>
+                              <div className="text-center">
+                                <p className="text-sm font-bold text-slate-700">Generating AI Insights...</p>
+                                <p className="text-xs text-slate-400 mt-1">Analyzing your resume with Gemini AI</p>
+                              </div>
                             </div>
-                          </div>
+                          )}
 
+                          {insightError && (
+                            <div className="p-4 bg-red-50 border border-red-100 text-red-700 rounded-xl flex items-start gap-3">
+                              <AlertTriangle size={18} className="mt-0.5 flex-shrink-0" />
+                              <div>
+                                <p className="font-medium text-sm">Failed to generate insights</p>
+                                <p className="text-xs text-red-500 mt-1">{insightError}</p>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setInsightsError(prev => ({ ...prev, [idx]: null }));
+                                    handleGetInsights(candidate, idx);
+                                  }}
+                                  className="text-xs text-red-600 underline mt-2 hover:text-red-800"
+                                >
+                                  Try again
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {candidateInsights && (
+                            <div className="space-y-4">
+                              <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                                <Sparkles size={16} className="text-violet-500" /> AI-Powered Insights
+                                <span className="text-xs font-normal text-slate-400 normal-case ml-2">by Gemini</span>
+                              </h4>
+                              <div className="grid md:grid-cols-2 gap-4">
+                                {insightSections.map(({ key, label, icon: Icon, color, bg, border }) => (
+                                  <div key={key} className={`${bg} rounded-xl p-5 border ${border}`}>
+                                    <h5 className={`text-sm font-bold ${color} mb-3 flex items-center gap-2`}>
+                                      <Icon size={16} /> {label}
+                                    </h5>
+                                    <ul className="space-y-2">
+                                      {(candidateInsights[key] || []).map((point, i) => (
+                                        <li key={i} className="text-sm text-slate-700 leading-relaxed flex items-start gap-2">
+                                          <span className={`mt-1.5 w-1.5 h-1.5 rounded-full ${color.replace('text-', 'bg-')} flex-shrink-0`}></span>
+                                          {point}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
+
                       </div>
                     )}
                   </div>
