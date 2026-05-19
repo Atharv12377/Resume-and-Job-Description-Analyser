@@ -1,15 +1,13 @@
 /**
  * /api/ai-insights — Vercel Serverless Function
  * 
- * This proxies the Gemini API call through Vercel's infrastructure,
- * keeping the API key hidden server-side and avoiding HF Spaces' 
- * shared IP rate limiting.
+ * Proxies AI resume analysis through Groq's API (Llama 3.3 70B).
+ * The GROQ_API_KEY is stored in Vercel Environment Variables (never exposed to browser).
  * 
- * Flow: Frontend → Vercel serverless → Gemini API → Response
- * The GEMINI_API_KEY is stored in Vercel Environment Variables (never exposed to browser).
+ * Flow: Frontend → Vercel serverless → Groq API → Response
  */
 
-const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
+const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 
 function buildPrompt(data) {
   const overallScore = data.overall_score || 0;
@@ -110,39 +108,51 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-  if (!GEMINI_API_KEY) {
-    return res.status(500).json({ detail: 'GEMINI_API_KEY not configured in Vercel environment variables.' });
+  const GROQ_API_KEY = process.env.GROQ_API_KEY;
+  if (!GROQ_API_KEY) {
+    return res.status(500).json({ detail: 'GROQ_API_KEY not configured in Vercel environment variables.' });
   }
 
   try {
     const prompt = buildPrompt(req.body);
 
-    const geminiRes = await fetch(`${GEMINI_API_URL}?key=${GEMINI_API_KEY}`, {
+    const groqRes = await fetch(GROQ_API_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${GROQ_API_KEY}`,
+      },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 1024,
-        },
+        model: 'llama-3.3-70b-versatile',
+        messages: [
+          {
+            role: 'system',
+            content: 'You are a career advisor AI. Always respond with valid JSON only — no markdown, no explanation.',
+          },
+          {
+            role: 'user',
+            content: prompt,
+          },
+        ],
+        temperature: 0.7,
+        max_tokens: 1024,
+        response_format: { type: 'json_object' },
       }),
     });
 
-    if (!geminiRes.ok) {
-      const errorData = await geminiRes.json().catch(() => ({}));
-      // NEVER leak the API key in error messages
-      const errorMsg = errorData?.error?.message || `Gemini API returned ${geminiRes.status}`;
-      const safeMsg = errorMsg.replace(GEMINI_API_KEY, '***REDACTED***');
-      return res.status(502).json({ detail: `Gemini API error: ${safeMsg}` });
+    if (!groqRes.ok) {
+      const errorData = await groqRes.json().catch(() => ({}));
+      const errorMsg = errorData?.error?.message || `Groq API returned ${groqRes.status}`;
+      // Never leak the API key
+      const safeMsg = GROQ_API_KEY ? errorMsg.replace(GROQ_API_KEY, '***REDACTED***') : errorMsg;
+      return res.status(502).json({ detail: `AI API error: ${safeMsg}` });
     }
 
-    const data = await geminiRes.json();
-    let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const data = await groqRes.json();
+    let rawText = data?.choices?.[0]?.message?.content;
 
     if (!rawText) {
-      return res.status(502).json({ detail: 'Unexpected Gemini response format.' });
+      return res.status(502).json({ detail: 'Unexpected API response format.' });
     }
 
     // Strip code fences if present
@@ -164,9 +174,8 @@ export default async function handler(req, res) {
     return res.status(200).json(insights);
 
   } catch (err) {
-    // Sanitize any error message
     let safeError = err.message || 'Unknown error';
-    const key = process.env.GEMINI_API_KEY;
+    const key = process.env.GROQ_API_KEY;
     if (key) safeError = safeError.replace(key, '***REDACTED***');
     return res.status(500).json({ detail: `AI insights error: ${safeError}` });
   }
