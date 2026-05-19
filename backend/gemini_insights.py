@@ -188,7 +188,12 @@ def generate_insights(analysis_data: dict) -> dict:
         )
         response.raise_for_status()
     except requests.exceptions.RequestException as e:
-        raise RuntimeError(f"Gemini API request failed: {str(e)}")
+        # IMPORTANT: Never leak the API key in error messages!
+        # The requests library includes the full URL (with key) in exceptions.
+        error_msg = str(e)
+        if GEMINI_API_KEY:
+            error_msg = error_msg.replace(GEMINI_API_KEY, "***REDACTED***")
+        raise RuntimeError(f"Gemini API request failed: {error_msg}")
 
     # ── Parse response ─────────────────────────────────────────
     try:
