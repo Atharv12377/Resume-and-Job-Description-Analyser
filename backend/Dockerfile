@@ -44,6 +44,7 @@ COPY --chown=user:user main.py .
 COPY --chown=user:user extraction.py .
 COPY --chown=user:user embeddings.py .
 COPY --chown=user:user skill_gap.py .
+COPY --chown=user:user gemini_insights.py .
 
 # ── Stage 8: Expose port & launch ────────────────────────────
 # Hugging Face Spaces expects the app on port 7860
