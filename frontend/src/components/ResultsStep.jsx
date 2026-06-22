@@ -318,7 +318,7 @@ export default function ResultsStep({ results, jdData, onStartOver }) {
                               </div>
                               <div className="text-center">
                                 <p className="text-sm font-bold text-slate-700">Generating AI Insights...</p>
-                                <p className="text-xs text-slate-400 mt-1">Analyzing your resume with Gemini AI</p>
+                                <p className="text-xs text-slate-400 mt-1">Analyzing your resume with Groq AI</p>
                               </div>
                             </div>
                           )}

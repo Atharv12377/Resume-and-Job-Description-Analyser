@@ -9,3 +9,8 @@ __pycache__/
 # Virtual environment
 venv/
 .venv/
+
+# Debug and scratch output files — never commit these
+_debug*.txt
+_results*.json
+*.tmp

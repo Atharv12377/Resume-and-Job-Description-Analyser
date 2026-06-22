@@ -1,0 +1,29 @@
+# ── Environment variables ──────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Sensitive documents / personal data ───────────────
+Docs/*.pdf
+
+# ── Backend debug & scratch output ────────────────────
+backend/_debug*.txt
+backend/_results*.json
+backend/*.tmp
+
+# ── Python ────────────────────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# ── Node / Frontend ───────────────────────────────────
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+
+# ── OS / Editor ───────────────────────────────────────
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
